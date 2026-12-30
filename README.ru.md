@@ -150,7 +150,7 @@ loginctl enable-linger "$USER"     # работает без активного 
 | `cache purge --handle <handle>` | Удаляет записи ленты одного handle X |
 | `--dry-run` | Только отчёт, ничего не удаляет |
 
-Глобальные флаги: `--json`, `--quiet`, `--timeout`, `--cache-dir`, `--refresh`. `--timeout` по умолчанию 9 с для Weibo, 15 с для sspai/V2EX/SMZDM/Reddit/Pinterest/Polymarket, 20 с для X/YouTube, 30 с для TikTok, 40 с для Bilibili, 45 с для Douyin (холодный браузер занимает около полуминуты), 15 с для Telegram, Xiaoyuzhou и Trump's Truth, 20 с для Threads, 20 с для Pornhub, 15 с для GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans, 20 с для LINUX DO и 20 с для Apple Podcasts; явное значение перекрывает каждый provider, но одна попытка X не длится дольше 25 с. stdout несёт только данные, stderr — только строки JSON-журнала.
+Глобальные флаги: `--json`, `--quiet`, `--timeout`, `--cache-dir`, `--refresh`. `--timeout` по умолчанию 9 с для Weibo, 15 с для V2EX/SMZDM/Reddit/Pinterest/Polymarket, 20 с для sspai/X/YouTube, 30 с для TikTok, 40 с для Bilibili, 45 с для Douyin (холодный браузер занимает около полуминуты), 15 с для Telegram, Xiaoyuzhou и Trump's Truth, 20 с для Threads, 20 с для Pornhub, 15 с для GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans, 20 с для LINUX DO и 20 с для Apple Podcasts; явное значение перекрывает каждый provider, но одна попытка X не длится дольше 25 с. stdout несёт только данные, stderr — только строки JSON-журнала.
 
 ## Документация
 

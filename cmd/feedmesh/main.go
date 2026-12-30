@@ -64,7 +64,7 @@ import (
 const (
 	defaultListen                = "127.0.0.1:3000"
 	defaultTimeout               = weibo.DefaultTimeout
-	defaultSspaiTimeout          = 15 * time.Second
+	defaultSspaiTimeout          = sspai.DefaultTimeout
 	defaultV2exTimeout           = 15 * time.Second
 	defaultSmzdmTimeout          = 15 * time.Second
 	defaultXTimeout              = 20 * time.Second
@@ -1130,7 +1130,7 @@ GLOBAL FLAGS
   --no-x-enrich             Keep X to the RSS surface: no per-post embed read
                             (no playable video, no likes); env FEEDMESH_X_ENRICH=0
   --timeout <duration>      Per-upstream-request timeout; overrides all providers
-                            (default 9s weibo, 15s sspai/V2EX/SMZDM/Reddit/Pinterest/Polymarket, 20s X/YouTube; X capped at 25s)
+                            (default 9s weibo, 15s V2EX/SMZDM/Reddit/Pinterest/Polymarket, 20s sspai/X/YouTube; X capped at 25s)
   --cache-dir <dir>         Cache directory (env FEEDMESH_CACHE; legacy WEIBO_RSS_PRO_CACHE / WEIBO_RSS_CACHE)
   -h, --help                Print this text
 

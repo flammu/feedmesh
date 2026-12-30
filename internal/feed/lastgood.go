@@ -43,6 +43,9 @@ func staleWindowFor(key string, ttl time.Duration) time.Duration {
 	if cachekey.Hot.Owns(key) {
 		window = hotStaleWindow
 	}
+	if key == cachekey.Sspai.Key("list") {
+		window = 24 * time.Hour
+	}
 	if cachekey.LinuxDo.Owns(key) {
 		window = linuxdoStaleWindow
 	}

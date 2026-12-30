@@ -479,7 +479,7 @@ Official site <https://sspai.com> · Data source: sspai.com JSON API (the offici
 
 - Parameters: `limit` 1–30, `full=1` (fetch the article body), `refresh=1`.
 - Default output is cover + author + summary; with `full=1` the body is fetched and cached for 24 hours, and keywords are added (the list API does not return them).
-- The upstream is slow: 3–7 s for the list and 3–20 s per article for the body, so `full` is off by default.
+- Each upstream request defaults to a 20-second timeout. On failure a list up to 24 hours old is served as degraded. Logs include the failure kind, elapsed milliseconds and upstream HTTP status when applicable.
 - Member-only articles return just the summary, labelled "Member-only article; summary shown."; the paywall is not bypassed.
 
 ---

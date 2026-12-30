@@ -32,8 +32,9 @@ func ageCacheEntry(t *testing.T, dir, key string, age time.Duration) {
 	if err := json.Unmarshal(raw, &e); err != nil {
 		t.Fatalf("decode %s: %v", p, err)
 	}
+	ttl := e.ExpiresAt.Sub(e.StoredAt)
 	e.StoredAt = time.Now().Add(-age).UTC()
-	e.ExpiresAt = time.Now().Add(6*time.Hour - age).UTC()
+	e.ExpiresAt = e.StoredAt.Add(ttl)
 	out, err := json.Marshal(e)
 	if err != nil {
 		t.Fatal(err)

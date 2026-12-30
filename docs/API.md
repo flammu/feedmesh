@@ -760,7 +760,7 @@ A single envelope, the matching HTTP status code, and the `X-Feedmesh-Code` head
 | Weibo long post | `longtext:<uid>:<id>` | 24 hours |
 | Weibo domain | `domain:<name>` | 24 hours |
 | Weibo hot search | `hot:top` | 5 minutes (last good kept for 1 hour) |
-| sspai list | `sspai:list` | 10 minutes |
+| sspai list | `sspai:list` | 10 minutes fresh; 24 hours for fallback |
 | sspai article body | `sspai:detail:<id>` | 24 hours |
 | V2EX latest/hot | `v2ex:latest` / `v2ex:hot` | 10 minutes |
 | SMZDM deals | `smzdm:deals` | 5 minutes |
