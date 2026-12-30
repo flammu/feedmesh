@@ -19,6 +19,8 @@ import (
 )
 
 const (
+	// DefaultTimeout applies per upstream request.
+	DefaultTimeout = 20 * time.Second
 	// DefaultBaseURL is the production site.
 	DefaultBaseURL = "https://sspai.com"
 	// ImageBaseURL serves article banners referenced by the list API.
@@ -28,6 +30,11 @@ const (
 	// MaxLimit caps how many articles one feed may request.
 	MaxLimit = 30
 )
+
+// HTTPError preserves the upstream status for diagnostics.
+type HTTPError int
+
+func (e HTTPError) Error() string { return fmt.Sprintf("sspai returned HTTP %d", int(e)) }
 
 // Config tunes a Client.
 type Config struct {
@@ -56,7 +63,7 @@ func New(cfg Config) *Client {
 		cfg.BaseURL = DefaultBaseURL
 	}
 	if cfg.Timeout <= 0 {
-		cfg.Timeout = 10 * time.Second
+		cfg.Timeout = DefaultTimeout
 	}
 	if cfg.UserAgent == "" {
 		cfg.UserAgent = "feedmesh/1.0 (+https://sspai.com)"
@@ -212,12 +219,12 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 		return fmt.Errorf("sspai request failed: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return HTTPError(resp.StatusCode)
+	}
 	body, err := upstream.ReadBody(resp.Body, 4<<20)
 	if err != nil {
 		return fmt.Errorf("sspai read failed: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("sspai returned HTTP %d", resp.StatusCode)
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		return fmt.Errorf("sspai returned non-JSON payload: %w", err)

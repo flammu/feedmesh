@@ -155,7 +155,7 @@ loginctl enable-linger "$USER"     # ログインしていなくても動かし�
 | `cache purge --handle <handle>` | 1 つの X ハンドルのタイムライン項目を削除する |
 | `--dry-run` | 報告のみ。何も削除しない |
 
-グローバルフラグ: `--json`、`--quiet`、`--timeout`、`--cache-dir`、`--refresh`。`--timeout` の既定は Weibo が 9 秒、sspai/V2EX/SMZDM/Reddit/Pinterest/Polymarket が 15 秒、X/YouTube が 20 秒、TikTok が 30 秒、Bilibili が 40 秒、Douyin が 45 秒（冷えたブラウザはおよそ 30 秒）、Telegram が 15 秒、Xiaoyuzhou が 15 秒、Trump's Truth が 15 秒、Threads が 20 秒、Pornhub が 20 秒、GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans が 15 秒、LINUX DO が 20 秒、Apple Podcasts が 20 秒です。明示した値はすべての provider を上書きしますが、X の 1 回の試行は 25 秒を超えません。stdout にはデータだけ、stderr には JSON のログ行だけが出ます。
+グローバルフラグ: `--json`、`--quiet`、`--timeout`、`--cache-dir`、`--refresh`。`--timeout` の既定は Weibo が 9 秒、V2EX/SMZDM/Reddit/Pinterest/Polymarket が 15 秒、sspai/X/YouTube が 20 秒、TikTok が 30 秒、Bilibili が 40 秒、Douyin が 45 秒（冷えたブラウザはおよそ 30 秒）、Telegram が 15 秒、Xiaoyuzhou が 15 秒、Trump's Truth が 15 秒、Threads が 20 秒、Pornhub が 20 秒、GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans が 15 秒、LINUX DO が 20 秒、Apple Podcasts が 20 秒です。明示した値はすべての provider を上書きしますが、X の 1 回の試行は 25 秒を超えません。stdout にはデータだけ、stderr には JSON のログ行だけが出ます。
 
 ## ドキュメント
 

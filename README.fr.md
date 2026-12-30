@@ -151,7 +151,7 @@ L'unité utilise l'expansion `%h` / `%C` de systemd pour les répertoires person
 | `cache purge --handle <handle>` | Supprime les entrées de fil d'un handle X |
 | `--dry-run` | Rapport seulement, ne supprime rien |
 
-Indicateurs globaux : `--json`, `--quiet`, `--timeout`, `--cache-dir`, `--refresh`. `--timeout` vaut par défaut 9 s pour Weibo, 15 s pour sspai/V2EX/SMZDM/Reddit/Pinterest/Polymarket, 20 s pour X/YouTube, 30 s pour TikTok, 40 s pour Bilibili, 45 s pour Douyin (un navigateur à froid prend environ une demi-minute), 15 s pour Telegram, Xiaoyuzhou et Trump's Truth, 20 s pour Threads, 20 s pour Pornhub, 15 s pour GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans, 20 s pour LINUX DO et 20 s pour Apple Podcasts ; une valeur explicite remplace chaque provider, mais une tentative X ne dépasse jamais 25 s. stdout ne porte que les données ; stderr ne porte que des lignes de journal JSON.
+Indicateurs globaux : `--json`, `--quiet`, `--timeout`, `--cache-dir`, `--refresh`. `--timeout` vaut par défaut 9 s pour Weibo, 15 s pour V2EX/SMZDM/Reddit/Pinterest/Polymarket, 20 s pour sspai/X/YouTube, 30 s pour TikTok, 40 s pour Bilibili, 45 s pour Douyin (un navigateur à froid prend environ une demi-minute), 15 s pour Telegram, Xiaoyuzhou et Trump's Truth, 20 s pour Threads, 20 s pour Pornhub, 15 s pour GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans, 20 s pour LINUX DO et 20 s pour Apple Podcasts ; une valeur explicite remplace chaque provider, mais une tentative X ne dépasse jamais 25 s. stdout ne porte que les données ; stderr ne porte que des lignes de journal JSON.
 
 ## Documentation
 

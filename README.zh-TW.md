@@ -158,7 +158,7 @@ loginctl enable-linger "$USER"     # 未登入也常駐
 | `cache purge --handle <handle>` | 清除某個 X handle 的時間線快取 |
 | `--dry-run` | 只報告，不刪除 |
 
-全域 flag：`--json`、`--quiet`、`--timeout`、`--cache-dir`、`--refresh`。`--timeout` 預設微博 9 秒、sspai/V2EX/SMZDM/Reddit/Pinterest/Polymarket 15 秒、X/YouTube 20 秒、TikTok 30 秒、Bilibili 40 秒、抖音 45 秒（冷啟動瀏覽器約半分鐘）、Telegram 15 秒、小宇宙 15 秒、Trump's Truth 15 秒、Threads 20 秒、Pornhub 20 秒、GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans 15 秒、LINUX DO 20 秒、Apple Podcasts 20 秒；顯式指定後覆蓋所有 provider，但 X 單次嘗試不超過 25 秒。stdout 只放資料，stderr 只放 JSON 行日誌。
+全域 flag：`--json`、`--quiet`、`--timeout`、`--cache-dir`、`--refresh`。`--timeout` 預設微博 9 秒、V2EX/SMZDM/Reddit/Pinterest/Polymarket 15 秒、sspai/X/YouTube 20 秒、TikTok 30 秒、Bilibili 40 秒、抖音 45 秒（冷啟動瀏覽器約半分鐘）、Telegram 15 秒、小宇宙 15 秒、Trump's Truth 15 秒、Threads 20 秒、Pornhub 20 秒、GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans 15 秒、LINUX DO 20 秒、Apple Podcasts 20 秒；顯式指定後覆蓋所有 provider，但 X 單次嘗試不超過 25 秒。stdout 只放資料，stderr 只放 JSON 行日誌。
 
 ## 文件
 

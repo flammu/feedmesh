@@ -2,7 +2,9 @@ package feed
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,7 +40,14 @@ func (s *Service) GetSspai(ctx context.Context, limit int, full, refresh bool) (
 	// when a later request asks for more, so ?limit=3 can never truncate the
 	// rest of the TTL. The loader pages upstream only as wide as needed.
 	entry, hit, degraded, err := fetchCachedList(ctx, s, cachekey.Sspai.Key("list"), sspaiListTTL, refresh, limit,
-		func(ctx context.Context, n int) ([]sspai.Article, error) { return s.clients.Sspai.List(ctx, n) })
+		func(ctx context.Context, n int) ([]sspai.Article, error) {
+			start := time.Now()
+			items, err := s.clients.Sspai.List(ctx, n)
+			if err != nil {
+				s.logSspaiFailure(start, 0, err)
+			}
+			return items, err
+		})
 	if err != nil {
 		return nil, sspaiError(err)
 	}
@@ -74,10 +83,15 @@ func (s *Service) GetSspai(ctx context.Context, limit int, full, refresh bool) (
 				defer func() { <-sem }()
 				a := articles[i]
 				d, _, _, derr := fetchCached(ctx, s, cachekey.Sspai.Key("detail", strconv.Itoa(a.ID)), sspaiDetailTTL, refresh,
-					func(ctx context.Context) (sspai.Article, error) { return s.clients.Sspai.Detail(ctx, a.ID) })
+					func(ctx context.Context) (sspai.Article, error) {
+						start := time.Now()
+						article, err := s.clients.Sspai.Detail(ctx, a.ID)
+						if err != nil {
+							s.logSspaiFailure(start, a.ID, err)
+						}
+						return article, err
+					})
 				if derr != nil {
-					s.log.Warn("sspai detail unavailable, keeping summary",
-						"id", a.ID, "error", derr.Error())
 					detailed[i] = a
 					return
 				}
@@ -152,6 +166,32 @@ func sspaiHTML(a sspai.Article, full bool) string {
 	b.WriteString(EscapeXML(a.URL()))
 	b.WriteString(`">Read full article</a></p>`)
 	return b.String()
+}
+
+func (s *Service) logSspaiFailure(start time.Time, articleID int, err error) {
+	kind := "api"
+	var status sspai.HTTPError
+	var syntax *json.SyntaxError
+	var mismatch *json.UnmarshalTypeError
+	var network net.Error
+	fields := []any{"elapsed_ms", time.Since(start).Milliseconds(), "error", err.Error()}
+	if articleID != 0 {
+		fields = append(fields, "id", articleID)
+	}
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &network) && network.Timeout()):
+		kind = "timeout"
+	case errors.Is(err, context.Canceled):
+		kind = "canceled"
+	case errors.As(err, &status):
+		kind = "http"
+		fields = append(fields, "upstream_status", int(status))
+	case errors.As(err, &syntax) || errors.As(err, &mismatch):
+		kind = "json"
+	case errors.As(err, &network):
+		kind = "network"
+	}
+	s.log.Warn("sspai upstream failed", append(fields, "kind", kind)...)
 }
 
 // sspaiError keeps weibo-shaped codes intact and wraps the rest as upstream

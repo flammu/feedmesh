@@ -150,7 +150,7 @@ A unidade usa a expansão `%h` / `%C` do systemd para os diretórios home e de c
 | `cache purge --handle <handle>` | Remove as entradas de cronologia de um handle X |
 | `--dry-run` | Só reporta, não apaga nada |
 
-Flags globais: `--json`, `--quiet`, `--timeout`, `--cache-dir`, `--refresh`. `--timeout` é por omissão 9 s para o Weibo, 15 s para sspai/V2EX/SMZDM/Reddit/Pinterest/Polymarket, 20 s para X/YouTube, 30 s para o TikTok, 40 s para o Bilibili, 45 s para o Douyin (um browser frio demora cerca de meio minuto), 15 s para o Telegram, para o Xiaoyuzhou e para o Trump's Truth, 20 s para o Threads, 20 s para o Pornhub, 15 s para o GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans, 20 s para o LINUX DO e 20 s para o Apple Podcasts; um valor explícito substitui todos os providers, mas uma tentativa X nunca passa de 25 s. O stdout leva só dados; o stderr leva só linhas de registo JSON.
+Flags globais: `--json`, `--quiet`, `--timeout`, `--cache-dir`, `--refresh`. `--timeout` é por omissão 9 s para o Weibo, 15 s para V2EX/SMZDM/Reddit/Pinterest/Polymarket, 20 s para sspai/X/YouTube, 30 s para o TikTok, 40 s para o Bilibili, 45 s para o Douyin (um browser frio demora cerca de meio minuto), 15 s para o Telegram, para o Xiaoyuzhou e para o Trump's Truth, 20 s para o Threads, 20 s para o Pornhub, 15 s para o GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans, 20 s para o LINUX DO e 20 s para o Apple Podcasts; um valor explícito substitui todos os providers, mas uma tentativa X nunca passa de 25 s. O stdout leva só dados; o stderr leva só linhas de registo JSON.
 
 ## Documentação
 

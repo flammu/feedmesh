@@ -40,7 +40,7 @@ Each provider knows only its own upstream; `feed` knows nothing about URLs, requ
 | `longtext:<uid>:<id>` | 24 hours |
 | `domain:<name>` | 24 hours |
 | `hot:top` | 5 minutes |
-| `sspai:list` | 10 minutes |
+| `sspai:list` | 10 minutes fresh; 24 hours for fallback after a failed read |
 | `sspai:detail:<id>` | 24 hours |
 | `v2ex:latest` / `v2ex:hot` | 10 minutes |
 | `x:<handle>` | 40 minutes |
@@ -86,7 +86,7 @@ attempt, so a polling reader cannot drive one retry chain per poll.
 - **Breaker**: on 418/403, refresh the visitor cookie and retry first; if still blocked, open the breaker for 10 minutes, during which upstream calls immediately return `BREAKER_OPEN`; once the cool-off ends only one probe request is let through — success restores service, and another block opens the breaker again.
 - Product Hunt uses a 30-second budget and fixed origins. Only yesterday goes to Hunted.Space. Other rankings require an official Markdown document with a matching canonical URL. Resolve the Pacific period before fetching or reading cached rows.
 - OnlyFans uses a single 15-second budget by default for rules, profile and posts. The client validates [public signing parameters](https://github.com/rafa-9/dynamic-rules/blob/main/rules.json) from a fixed URL (3-second sub-budget), caches them in memory for an hour and uses the previous or bundled values for 5 minutes on a rules fetch failure. It sends no login cookies, follows no redirects and never requests media.
-- The sspai client has a global 3-concurrency semaphore (effective across requests); V2EX completes in a single request. An explicit `--timeout` overrides all providers; the defaults are 9 seconds for Weibo, 15 seconds for sspai/V2EX/SMZDM/Reddit and 20 seconds for X (a single X attempt is capped at 25 seconds).
+- The sspai client has a global 3-concurrency semaphore (effective across requests); V2EX completes in a single request. An explicit `--timeout` overrides all providers; the defaults are 9 seconds for Weibo, 15 seconds for V2EX/SMZDM/Reddit and 20 seconds for sspai/X (a single X attempt is capped at 25 seconds).
 - **Reddit pacing**: one global read slot shared by every subreddit and sort — at most one request in flight, at least 8 seconds between two reads, and no read while a reset window reported by the site (`x-ratelimit-reset`) is open. A caller that cannot read now is refused instead of queued (the handler would time out first) and is served the last good listing; a 429 is never retried, so a refusal costs exactly one request. Every read is logged as `reddit upstream read` for audit.
 - HTTP layer: every request has a 3-minute handler deadline; `http.Server` sets `ReadTimeout`/`WriteTimeout`; `ErrorLog` is wired to `logx`; panics are turned into a 500 JSON response by the recovery middleware; every 5xx response is logged with its path, status and error code by an outer middleware, so a failing upstream read leaves a trace even when the error body is generic.
 - Security: optional Bearer token (`--token`/`FEEDMESH_TOKEN`); per-IP rate limiting over a rolling one-minute window (`--rate-limit`/`FEEDMESH_RATE_LIMIT`); when listening on a non-loopback address with no limit configured, the default is 120 requests/minute/IP. With a token enabled, RSS responses use `Cache-Control: private` and carry `Vary: Authorization` so shared caches cannot bypass authentication. Upstream HTML is allowlist-sanitized at the provider boundary, and XML-illegal control characters are stripped before CDATA output.
@@ -189,7 +189,7 @@ journalctl --user -u feedmesh -n 50           # 3. service-side logs
 | Timeline empty but the profile is fine | how `containerid` is derived changed (`tabs[tab_type=="weibo"]`) | the tab matching in `Profile` |
 | Long text comes back truncated | the `statuses/extend` field was renamed | `LongText` / `StatusText` |
 | `created_at` becomes the fetch time | the time format changed | `createdLayouts` in `internal/feed/service.go` |
-| Lots of `3` timeouts | the overseas host reaches upstream slowly | raise `--timeout` (defaults: Weibo 9s; sspai/V2EX 15s; X 20s) |
+| Lots of `3` timeouts | the overseas host reaches upstream slowly | raise `--timeout` (defaults: Weibo 9s; V2EX 15s; sspai/X 20s) |
 | Exit code 6 | breaker open, recovers automatically in 10 minutes | no action needed |
 | `/rss/x/*` all return 504 | the Nitter instance pool is dead as a whole (`rss=true` nodes in status.d420.de rotate) | read `journalctl --user -u feedmesh` for `nitter instance failed` (it names the handle, host and error) and `request failed`; if it keeps failing, update `defaultInstances` in `internal/xnitter`, or switch `StatusURL` |
 | X timeline returns 0 items but HTTP 200 | the instance changed its RSS structure or switched to a JS shell | `parseRSS` in `internal/xnitter/client.go`; compare against the real `/{handle}/rss` output |

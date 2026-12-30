@@ -1,6 +1,7 @@
 package feed_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -81,6 +82,73 @@ func sspaiService(t *testing.T) *feed.Service {
 		t.Fatalf("cache: %v", err)
 	}
 	return feed.NewService(feed.Clients{Sspai: sp}, c, logx.Discard(), feed.DefaultTTLs())
+}
+
+func TestSspaiOvernightFallback(t *testing.T) {
+	dir := t.TempDir()
+	c, err := cache.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := sspaiUpstream(t)
+	sp := sspai.New(sspai.Config{BaseURL: srv.URL})
+	s := feed.NewService(feed.Clients{Sspai: sp}, c, logx.Discard(), feed.DefaultTTLs())
+	ctx := context.Background()
+	if _, err := s.GetSspai(ctx, 2, false, false); err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+	ageCacheEntry(t, dir, "sspai:list", 23*time.Hour)
+	for _, refresh := range []bool{false, true} {
+		f, err := s.GetSspai(ctx, 2, false, refresh)
+		if err != nil || !f.Degraded || len(f.Items) != 2 {
+			t.Fatalf("refresh=%v: expected degraded list, got %+v, %v", refresh, f, err)
+		}
+	}
+	ageCacheEntry(t, dir, "sspai:list", 25*time.Hour)
+	if _, err := s.GetSspai(ctx, 2, false, false); err == nil {
+		t.Fatal("served expired list")
+	}
+}
+
+func TestSspaiFailureLog(t *testing.T) {
+	for _, tc := range []struct {
+		kind   string
+		status int
+		body   string
+	}{
+		{"http", 503, "unavailable"}, {"json", 200, "<html>"}, {"timeout", 200, ""},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.kind == "timeout" {
+					<-r.Context().Done()
+					return
+				}
+				if tc.kind == "http" {
+					w.Header().Set("Content-Length", "100") // Truncated error body.
+				}
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, tc.body)
+			}))
+			defer srv.Close()
+			var logs bytes.Buffer
+			sp := sspai.New(sspai.Config{BaseURL: srv.URL, Timeout: 500 * time.Millisecond})
+			s := feed.NewService(feed.Clients{Sspai: sp}, nil, logx.New(&logs), feed.DefaultTTLs())
+			if _, err := s.GetSspai(context.Background(), 1, false, false); err == nil {
+				t.Fatal("missing error")
+			}
+			var event struct {
+				Kind    string
+				Error   string
+				Elapsed *int64 `json:"elapsed_ms"`
+				Status  int    `json:"upstream_status"`
+			}
+			if err := json.NewDecoder(&logs).Decode(&event); err != nil || event.Kind != tc.kind || event.Elapsed == nil || event.Error == "" || (tc.kind == "http" && event.Status != 503) {
+				t.Fatalf("bad log: %+v (%v)", event, err)
+			}
+		})
+	}
 }
 
 func TestGetSspaiFullText(t *testing.T) {

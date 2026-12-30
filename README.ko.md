@@ -155,7 +155,7 @@ loginctl enable-linger "$USER"     # 로그인 세션 없이도 유지
 | `cache purge --handle <handle>` | X 핸들 하나의 타임라인 항목을 지웁니다 |
 | `--dry-run` | 보고만 하고 지우지 않습니다 |
 
-전역 플래그: `--json`, `--quiet`, `--timeout`, `--cache-dir`, `--refresh`. `--timeout` 기본값은 Weibo 9초, sspai/V2EX/SMZDM/Reddit/Pinterest/Polymarket 15초, X/YouTube 20초, TikTok 30초, Bilibili 40초, Douyin 45초(차가운 브라우저는 약 30초), Telegram 15초, Xiaoyuzhou 15초, Trump's Truth 15초, Threads 20초, Pornhub 20초, GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans 15초, LINUX DO 20초, Apple Podcasts 20초입니다. 값을 직접 주면 모든 provider를 덮어쓰지만, X의 한 시도는 25초를 넘지 않습니다. stdout에는 데이터만, stderr에는 JSON 로그 줄만 나갑니다.
+전역 플래그: `--json`, `--quiet`, `--timeout`, `--cache-dir`, `--refresh`. `--timeout` 기본값은 Weibo 9초, V2EX/SMZDM/Reddit/Pinterest/Polymarket 15초, sspai/X/YouTube 20초, TikTok 30초, Bilibili 40초, Douyin 45초(차가운 브라우저는 약 30초), Telegram 15초, Xiaoyuzhou 15초, Trump's Truth 15초, Threads 20초, Pornhub 20초, GitHub/Letterboxd/Metacritic/Rotten Tomatoes/IMDb/Douban/Steam/F1/OnlyFans 15초, LINUX DO 20초, Apple Podcasts 20초입니다. 값을 직접 주면 모든 provider를 덮어쓰지만, X의 한 시도는 25초를 넘지 않습니다. stdout에는 데이터만, stderr에는 JSON 로그 줄만 나갑니다.
 
 ## 문서
 
