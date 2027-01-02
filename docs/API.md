@@ -147,7 +147,7 @@ curl -s 'http://127.0.0.1:3000/rss/x/elonmusk?limit=20'
 - 20 items by default, maximum 20 (one page); cached for 40 minutes, `Cache-Control: max-age=2400`.
 - Item `link`/`guid` is always `https://x.com/{handle}/status/{id}`; instance links inside the body are rewritten too.
 - Repost titles are prefixed with `🔁`; images go through Media RSS.
-- When every instance fails, returns `UPSTREAM_UNAVAILABLE` (504).
+- If every instance fails, serve the last good page for up to 6 hours with the degraded flag, otherwise return `UPSTREAM_UNAVAILABLE` (504).
 
 ### `GET /rss/youtube/{ref}`
 
@@ -679,7 +679,7 @@ Every `/api/v1/*` feed endpoint (except the two downloader-specific `/timeline` 
 ### Provider-specific notes
 
 - **SMZDM**: `channel` defaults to `deals`; `post` is community articles, `haitao` is overseas deals, `fenlei` requires `slug`. `limit` defaults to 20 (max 30). For `fenlei`, `created_at` is the page read time (shared across the cached hour) and `extra.date_source` reports `fetched` or `card`; one upstream read per slug per hour applies.
-- **X**: `handle` is required (`@` allowed); `limit` defaults to 20 (max 20). `images` holds only the post's own photos (`?name=orig`); video posters live in `video.thumbnail`, link-card banners in `extra.card_image`, and quoted-post media inside `extra.quoted`. Enrichment (`video.url`, `duration_ms`, `views`, `likes`, `replies`) costs one embed request per post (at most 4 concurrent, 6 s each, 15 s per page) and can be disabled with `--no-x-enrich` / `FEEDMESH_X_ENRICH=0`.
+- **X**: `handle` is required (`@` allowed); `limit` defaults to 20 (max 20). `images` holds only the post's own photos (`?name=orig`); video posters live in `video.thumbnail`, link-card banners in `extra.card_image`, and quoted-post media inside `extra.quoted`. Enrichment (`video.url`, `duration_ms`, `views`, `likes`, `replies`) costs one FxTwitter request per public post ID (at most 4 concurrent, 6 s each, 15 s per page) and can be disabled with `--no-x-enrich` / `FEEDMESH_X_ENRICH=0`.
 - **YouTube**: `ref` accepts a channel id, `@handle`, or channel URL (`/channel/UC…`, `/@name`, `/c/…`, `/user/…`); `limit` defaults to 15 (max 15). `extra.views` is exact on `atom` and rounded on `browse`.
 - **Polymarket**: `feed` defaults to `new`; `tag=` filters `new`/`hot`, `slug=` selects an `event`, `address=` selects wallet `user` activity.
 - **LINUX DO**: `feed` defaults to `latest` (`order=created|activity`), `top` (`period=`), `hot`, `category` (`category=<slug>/<id>` or `<id>`), or `tag` (`tag=`); `limit` defaults to 30 (max 90). `meta.feed` echoes the canonical key (e.g. `latest:created`).

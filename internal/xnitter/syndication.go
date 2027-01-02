@@ -1,17 +1,10 @@
-// Syndication enrichment.
-//
-// Nitter's RSS carries a video only as a poster image and never carries
-// engagement counts or playable media. X's public embed endpoint
-// (cdn.syndication.twimg.com) answers per post with the downloadable MP4
-// variants, duration, view count, likes and the quoted post, without an
-// account or an API key. It is an undocumented endpoint, so every call is
-// best-effort: a failure leaves the RSS-derived item untouched.
 package xnitter
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -24,54 +17,41 @@ import (
 )
 
 const (
-	// SyndicationURL is X's public embed endpoint.
-	SyndicationURL = "https://cdn.syndication.twimg.com/tweet-result"
-	// enrichConcurrency keeps a 20-item page from opening 20 sockets at once.
+	// SyndicationURL is the public FxTwitter status API.
+	SyndicationURL    = "https://api.fxtwitter.com"
 	enrichConcurrency = 4
-	// enrichTimeout bounds one embed read.
-	enrichTimeout = 6 * time.Second
-	// enrichBudget bounds the whole enrichment pass of one timeline page.
-	enrichBudget = 15 * time.Second
-	// syndicationToken is not validated by the endpoint (a single character is
-	// accepted), but an empty value returns an empty document, so send one.
-	syndicationToken = "a"
+	enrichTimeout     = 6 * time.Second
+	enrichBudget      = 15 * time.Second
 )
 
 type syndicationDoc struct {
-	IDStr             string             `json:"id_str"`
-	Text              string             `json:"text"`
-	FavoriteCount     int                `json:"favorite_count"`
-	ConversationCount int                `json:"conversation_count"`
-	User              syndicationUser    `json:"user"`
-	Video             *syndicationVideo  `json:"video"`
-	Photos            []syndicationPhoto `json:"photos"`
-	Quoted            *syndicationDoc    `json:"quoted_tweet"`
+	IDStr             string `json:"id"`
+	Text              string `json:"text"`
+	FavoriteCount     int    `json:"likes"`
+	ConversationCount int    `json:"replies"`
+	Views             int64  `json:"views"`
+	User              struct {
+		IDStr      string `json:"id"`
+		ScreenName string `json:"screen_name"`
+		Name       string `json:"name"`
+	} `json:"author"`
+	Media struct {
+		Videos []syndicationVideo `json:"videos"`
+		Photos []struct {
+			URL string `json:"url"`
+		} `json:"photos"`
+	} `json:"media"`
+	Quoted *syndicationDoc `json:"quote"`
 }
-
-type syndicationUser struct {
-	IDStr      string `json:"id_str"`
-	ScreenName string `json:"screen_name"`
-	Name       string `json:"name"`
-}
-
 type syndicationVideo struct {
-	DurationMS int                  `json:"durationMs"`
-	ViewCount  int64                `json:"viewCount"`
-	Poster     string               `json:"poster"`
-	Variants   []syndicationVariant `json:"variants"`
+	Duration float64              `json:"duration"`
+	Poster   string               `json:"thumbnail_url"`
+	URL      string               `json:"url"`
+	Variants []syndicationVariant `json:"formats"`
 }
-
 type syndicationVariant struct {
-	Type string `json:"type"`
-	Src  string `json:"src"`
-}
-
-type syndicationPhoto struct {
-	URL          string `json:"url"`
-	OriginalInfo struct {
-		Width  int `json:"width"`
-		Height int `json:"height"`
-	} `json:"original_info"`
+	Type string `json:"container"`
+	Src  string `json:"url"`
 }
 
 var variantSizeRe = regexp.MustCompile(`/(\d+)x(\d+)/`)
@@ -85,81 +65,149 @@ func (c *Client) enrich(ctx context.Context, handle string, tweets []Tweet) {
 	budgetCtx, cancel := context.WithTimeout(ctx, enrichBudget)
 	defer cancel()
 
-	sem := make(chan struct{}, enrichConcurrency)
+	order := make([]int, 0, len(tweets))
+	for _, video := range []bool{true, false} {
+		for i := range tweets {
+			if (tweets[i].Video != nil) == video {
+				order = append(order, i)
+			}
+		}
+	}
 	var wg sync.WaitGroup
-	var mu sync.Mutex
-	failed := 0
-	for i := range tweets {
+	errs := make([]error, len(order))
+	started := 0
+schedule:
+	for _, i := range order {
+		select {
+		case c.enrichSlots <- struct{}{}:
+		case <-budgetCtx.Done():
+			break schedule
+		}
+		c.mu.Lock()
+		cooling := c.now().Before(c.enrichUntil)
+		c.mu.Unlock()
+		if cooling || budgetCtx.Err() != nil {
+			<-c.enrichSlots
+			break
+		}
+		started++
 		wg.Add(1)
-		go func(t *Tweet) {
+		go func() {
 			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-budgetCtx.Done():
-				mu.Lock()
-				failed++
-				mu.Unlock()
-				return
-			}
-			doc, err := c.fetchSyndication(budgetCtx, t.ID)
+			defer func() { <-c.enrichSlots }()
+			doc, err := c.fetchSyndication(budgetCtx, tweets[i].ID)
 			if err != nil {
-				mu.Lock()
-				failed++
-				mu.Unlock()
-				c.log.Debug("x enrichment failed", "tweet", t.ID, "error", err.Error())
+				errs[i] = err
 				return
 			}
-			applySyndication(t, doc)
-		}(&tweets[i])
+			applySyndication(&tweets[i], doc)
+		}()
 	}
 	wg.Wait()
-	// A silent total failure would look like "this account has no videos and
-	// no engagement", so report it once per page.
-	if failed == len(tweets) {
-		c.log.Warn("x enrichment failed for every item", "handle", handle, "items", len(tweets))
+	if started == 0 {
+		return
+	}
+	failed := 0
+	reason := "page budget exhausted"
+	for _, err := range errs {
+		if err != nil {
+			if failed == 0 {
+				reason = err.Error()
+			}
+			failed++
+		}
+	}
+	if failed > 0 || started < len(order) {
+		msg := "x enrichment incomplete"
+		if failed == started {
+			msg = "x enrichment failed for every item"
+		}
+		c.log.Warn(msg, "handle", handle, "items", len(tweets), "failed", failed, "skipped", len(order)-started, "error", reason)
 	}
 }
 
 func (c *Client) fetchSyndication(ctx context.Context, id string) (*syndicationDoc, error) {
-	u, err := url.Parse(c.syndicationURL)
-	if err != nil {
-		return nil, err
+	if !numericIDRe.MatchString(id) {
+		return nil, fmt.Errorf("invalid post ID")
 	}
-	q := u.Query()
-	q.Set("id", id)
-	q.Set("lang", "en")
-	q.Set("token", syndicationToken)
-	u.RawQuery = q.Encode()
-
+	target := strings.TrimRight(c.syndicationURL, "/") + "/status/" + id
 	reqCtx, cancel := context.WithTimeout(ctx, enrichTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, u.String(), nil)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", c.ua)
+	req.Header.Set("User-Agent", "feedmesh/1.0 (+https://github.com/flammu/feedmesh)")
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden {
+		now := c.now()
+		until := now.Add(10 * time.Minute)
+		retry := resp.Header.Get("Retry-After")
+		if seconds, err := strconv.ParseUint(retry, 10, 32); err == nil {
+			until = maxTime(until, now.Add(time.Duration(seconds)*time.Second))
+		} else if at, err := http.ParseTime(retry); err == nil {
+			until = maxTime(until, at)
+		}
+		c.mu.Lock()
+		c.enrichUntil = maxTime(c.enrichUntil, until)
+		c.mu.Unlock()
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("FxTwitter HTTP %d", resp.StatusCode)
+	}
 	body, err := upstream.ReadBody(resp.Body, 1<<20)
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	var result struct {
+		Code  int            `json:"code"`
+		Tweet syndicationDoc `json:"tweet"`
 	}
-	var doc syndicationDoc
-	if err := json.Unmarshal(body, &doc); err != nil {
-		return nil, fmt.Errorf("embed parse: %w", err)
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("FxTwitter parse: %w", err)
 	}
-	if doc.IDStr == "" {
-		return nil, fmt.Errorf("embed returned no post")
+	if result.Code != 200 || result.Tweet.IDStr != id {
+		return nil, fmt.Errorf("FxTwitter missing or mismatched post (code %d)", result.Code)
 	}
-	return &doc, nil
+	return &result.Tweet, nil
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+func mediaURL(raw, host string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Host != host {
+		return ""
+	}
+	return raw
+}
+
+func (d *syndicationDoc) mergeVideo(dest **Video) {
+	if len(d.Media.Videos) == 0 {
+		return
+	}
+	v := d.Media.Videos[0]
+	if *dest == nil {
+		*dest = &Video{}
+	}
+	if src := bestMP4(append(v.Variants, syndicationVariant{Type: "mp4", Src: v.URL})); src != "" {
+		(*dest).URL = src
+	}
+	if poster := mediaURL(v.Poster, "pbs.twimg.com"); poster != "" {
+		(*dest).Thumbnail = poster
+	}
+	(*dest).DurationMS = int(math.Round(v.Duration * 1000))
+	(*dest).Views = d.Views
 }
 
 // applySyndication merges the embed document into an RSS-derived tweet. Values
@@ -170,20 +218,8 @@ func applySyndication(t *Tweet, doc *syndicationDoc) {
 	}
 	t.Likes = doc.FavoriteCount
 	t.Replies = doc.ConversationCount
-	if v := doc.Video; v != nil {
-		if t.Video == nil {
-			t.Video = &Video{}
-		}
-		if src := bestMP4(v.Variants); src != "" {
-			t.Video.URL = src
-		}
-		if poster := upgradeMediaURL(v.Poster); poster != "" {
-			t.Video.Thumbnail = poster
-		}
-		t.Video.DurationMS = v.DurationMS
-		t.Video.Views = v.ViewCount
-	}
-	if q := doc.Quoted; q != nil {
+	doc.mergeVideo(&t.Video)
+	if q := doc.Quoted; q != nil && numericIDRe.MatchString(q.IDStr) && (t.Quoted == nil || t.Quoted.ID == "" || t.Quoted.ID == q.IDStr) {
 		if t.Quoted == nil {
 			t.Quoted = &Quoted{}
 		}
@@ -207,24 +243,12 @@ func applySyndication(t *Tweet, doc *syndicationDoc) {
 				qt.URL = "https://x.com/i/status/" + qt.ID
 			}
 		}
-		for _, p := range q.Photos {
-			if u := upgradeMediaURL(p.URL); u != "" {
+		for _, p := range q.Media.Photos {
+			if u := upgradeMediaURL(mediaURL(p.URL, "pbs.twimg.com")); u != "" {
 				qt.Images = appendUnique(qt.Images, u)
 			}
 		}
-		if qv := q.Video; qv != nil {
-			if qt.Video == nil {
-				qt.Video = &Video{}
-			}
-			if src := bestMP4(qv.Variants); src != "" {
-				qt.Video.URL = src
-			}
-			if poster := upgradeMediaURL(qv.Poster); poster != "" {
-				qt.Video.Thumbnail = poster
-			}
-			qt.Video.DurationMS = qv.DurationMS
-			qt.Video.Views = qv.ViewCount
-		}
+		q.mergeVideo(&qt.Video)
 	}
 }
 
@@ -249,7 +273,7 @@ func bestMP4(variants []syndicationVariant) string {
 	best := ""
 	bestArea := -1
 	for _, v := range variants {
-		if !strings.EqualFold(v.Type, "video/mp4") || v.Src == "" {
+		if !strings.EqualFold(v.Type, "mp4") || mediaURL(v.Src, "video.twimg.com") == "" || !strings.HasSuffix(strings.SplitN(v.Src, "?", 2)[0], ".mp4") {
 			continue
 		}
 		area := 0

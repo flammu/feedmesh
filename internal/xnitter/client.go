@@ -24,6 +24,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -76,8 +77,7 @@ const (
 
 // defaultInstances are used when the status directory is unreachable.
 var defaultInstances = []string{
-	"https://nitter.kareem.one",
-	"https://nitter.meowing.monster",
+	"https://ruf.st",
 	"https://nitter.netbub.com",
 }
 
@@ -154,6 +154,8 @@ type Client struct {
 	log            *logx.Logger
 	syndicationURL string
 	disableEnrich  bool
+	enrichSlots    chan struct{}
+	enrichUntil    time.Time
 
 	mu           sync.Mutex
 	pool         []string
@@ -211,11 +213,12 @@ func New(cfg Config) *Client {
 		statusURL:      cfg.StatusURL,
 		now:            cfg.Now,
 		attemptTimeout: cfg.Timeout,
-		trusted:        trustedHosts(cfg.StatusURL, fallback),
+		trusted:        trustedHosts(cfg.StatusURL, cfg.Instances),
 		dialer:         &net.Dialer{Timeout: cfg.Timeout, KeepAlive: 30 * time.Second},
 		log:            cfg.Log,
 		syndicationURL: cfg.SyndicationURL,
 		disableEnrich:  cfg.DisableEnrichment,
+		enrichSlots:    make(chan struct{}, enrichConcurrency),
 		health:         make(map[string]instanceHealth),
 		proxyFromEnv:   http.ProxyFromEnvironment,
 	}
@@ -489,17 +492,7 @@ func (c *Client) Timeline(ctx context.Context, handle string) ([]Tweet, error) {
 // recently failing hosts last. Only the order changes: no candidate is ever
 // removed, so a fully cooling pool is still tried in its original order.
 func (c *Client) attemptOrder(ctx context.Context) []string {
-	pool := c.instances(ctx)
-	seen := make(map[string]bool, len(pool)+len(c.fallback))
-	seq := make([]string, 0, len(pool)+len(c.fallback))
-	for _, base := range append(append([]string(nil), pool...), c.fallback...) {
-		if base == "" || seen[base] {
-			continue
-		}
-		seen[base] = true
-		seq = append(seq, base)
-	}
-	return c.orderByHealth(seq)
+	return c.orderByHealth(c.withFallbacks(c.instances(ctx)))
 }
 
 // orderByHealth is a stable partition: instances that failed within
@@ -639,6 +632,10 @@ func (c *Client) fallbackWithPool() []string {
 	c.mu.Lock()
 	pool := append([]string(nil), c.pool...)
 	c.mu.Unlock()
+	return c.withFallbacks(pool)
+}
+
+func (c *Client) withFallbacks(pool []string) []string {
 	seen := make(map[string]bool, len(pool)+len(c.fallback))
 	out := make([]string, 0, len(pool)+len(c.fallback))
 	for _, u := range append(pool, c.fallback...) {
@@ -703,7 +700,14 @@ func (c *Client) fetchPool(ctx context.Context) ([]string, error) {
 		if len(out) >= maxPoolInstances {
 			break
 		}
-		out = append(out, cd.url)
+		base := cd.url
+		// Pin the known migration, never follow arbitrary cross-host redirects.
+		if base == "https://nitter.mizuki.st" {
+			base = "https://ruf.st"
+		}
+		if !slices.Contains(out, base) {
+			out = append(out, base)
+		}
 	}
 	return out, nil
 }
