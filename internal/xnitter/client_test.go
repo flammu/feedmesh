@@ -329,6 +329,26 @@ func TestNormalizeHandle(t *testing.T) {
 	}
 }
 
+func TestMigratedPool(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"hosts":[{"url":"https://nitter.mizuki.st","rss":true,"points":95},{"url":"https://ruf.st","rss":true,"points":90}]}`)
+	}))
+	defer srv.Close()
+	c := New(Config{StatusURL: srv.URL})
+	diagnostic, err := c.Pool(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, seq := range [][]string{c.attemptOrder(context.Background()), c.fallback, diagnostic} {
+		if strings.Join(seq, ",") != "https://ruf.st,https://nitter.netbub.com" {
+			t.Errorf("pool = %v", seq)
+		}
+	}
+	if _, ok := c.trusted["ruf.st"]; ok {
+		t.Error("built-in mirror must use public DNS checks")
+	}
+}
+
 func TestFetchPoolFiltersAndSorts(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		doc := map[string]any{"hosts": []map[string]any{
@@ -404,10 +424,11 @@ func TestTimelineRetriesFailedInstanceAfterCooldown(t *testing.T) {
 
 	now := time.Now()
 	c := New(Config{
-		Instances: []string{bad.URL, good.URL},
-		StatusURL: "http://127.0.0.1:1/status",
-		Timeout:   5 * time.Second,
-		Now:       func() time.Time { return now },
+		Instances:         []string{bad.URL, good.URL},
+		StatusURL:         "http://127.0.0.1:1/status",
+		Timeout:           5 * time.Second,
+		Now:               func() time.Time { return now },
+		DisableEnrichment: true,
 	})
 	if _, err := c.Timeline(context.Background(), "elonmusk"); err != nil {
 		t.Fatalf("first Timeline: %v", err)

@@ -45,34 +45,26 @@ func TestTimelineEnrichesVideoCountsAndQuoted(t *testing.T) {
 	var calls atomic.Int32
 	synd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		id := r.URL.Query().Get("id")
+		id := strings.TrimPrefix(r.URL.Path, "/status/")
+		if !strings.HasPrefix(r.UserAgent(), "feedmesh/") {
+			t.Error("missing client identity")
+		}
 		if id == "222" {
-			http.Error(w, "boom", http.StatusBadGateway)
+			fmt.Fprint(w, `{"code":200,"tweet":{"id":"333","likes":88}}`)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{
-			"id_str": %q,
-			"favorite_count": 17,
-			"conversation_count": 3,
-			"user": {"id_str": "42", "screen_name": "someone", "name": "Some One"},
-			"video": {
-				"durationMs": 4308,
-				"viewCount": 1234,
-				"poster": "https://pbs.twimg.com/amplify_video_thumb/9/img/p.jpg",
-				"variants": [
-					{"type": "application/x-mpegURL", "src": "https://video.twimg.com/v/pl.m3u8"},
-					{"type": "video/mp4", "src": "https://video.twimg.com/vid/320x692/a.mp4"},
-					{"type": "video/mp4", "src": "https://video.twimg.com/vid/720x1558/b.mp4"}
-				]
-			},
-			"quoted_tweet": {
-				"id_str": "999",
-				"text": "quoted text",
-				"user": {"screen_name": "quoter", "name": "Quoter"},
-				"photos": [{"url": "https://pbs.twimg.com/media/q.jpg"}]
-			}
-		}`, id)
+		if id != "111" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, `{"code":200,"tweet":{
+ "id":"111","likes":17,"replies":3,"views":1234,"author":{"id":"42"},
+ "media":{"videos":[{"duration":4.308,"thumbnail_url":"https://pbs.twimg.com/amplify_video_thumb/9/img/p.jpg","formats":[
+ {"container":"m3u8","url":"https://video.twimg.com/v/pl.m3u8"},
+ {"container":"mp4","url":"https://video.twimg.com/vid/320x692/a.mp4"},
+ {"container":"mp4","url":"https://video.twimg.com/vid/720x1558/b.mp4"}]}]},
+ "quote":{"id":"999","text":"quoted text","author":{"screen_name":"quoter","name":"Quoter"},"media":{"photos":[{"url":"https://pbs.twimg.com/media/q.jpg"}]}}
+ }}`)
 	}))
 	defer synd.Close()
 
@@ -170,8 +162,52 @@ func TestTimelineWarnsWhenEveryEnrichmentFails(t *testing.T) {
 	if len(tweets) != 2 {
 		t.Fatalf("tweets = %d", len(tweets))
 	}
-	if !strings.Contains(buf.String(), "x enrichment failed for every item") {
+	if !strings.Contains(buf.String(), "x enrichment failed for every item") || !strings.Contains(buf.String(), "HTTP 500") {
 		t.Fatalf("journal is missing the enrichment warning: %s", buf.String())
+	}
+}
+
+func TestVideoPriority(t *testing.T) {
+	calls := make(chan string, 5)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls <- r.URL.Path; w.WriteHeader(429) }))
+	defer srv.Close()
+	c := New(Config{StatusURL: srv.URL, SyndicationURL: srv.URL})
+	c.enrichSlots = make(chan struct{}, 1)
+	posts := []Tweet{{ID: "1"}, {ID: "2", Video: &Video{}}, {ID: "3"}, {ID: "4"}}
+	c.enrich(context.Background(), "someone", posts)
+	if len(calls) != 1 || <-calls != "/status/2" || posts[0].ID != "1" {
+		t.Fatal("prioritize video requests without reordering posts")
+	}
+}
+
+func TestEnrichmentCooldown(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Retry-After", "1200")
+		w.WriteHeader(429)
+	}))
+	defer server.Close()
+	now := time.Now()
+	c := New(Config{StatusURL: server.URL, SyndicationURL: server.URL, Now: func() time.Time { return now }})
+	posts := make([]Tweet, 10)
+	for i := range posts {
+		posts[i].ID = fmt.Sprint(i + 1)
+	}
+	c.enrich(context.Background(), "someone", posts)
+	n := calls.Load()
+	if n < 1 || n > enrichConcurrency {
+		t.Fatalf("sent %d requests on rate limit", n)
+	}
+	now = now.Add(19 * time.Minute)
+	c.enrich(context.Background(), "someone", posts)
+	if calls.Load() != n {
+		t.Fatal("ignored Retry-After")
+	}
+	now = now.Add(2 * time.Minute)
+	c.enrich(context.Background(), "someone", posts)
+	if calls.Load() == n {
+		t.Fatal("did not resume")
 	}
 }
 

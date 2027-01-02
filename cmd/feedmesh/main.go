@@ -1127,7 +1127,7 @@ COMMANDS
 GLOBAL FLAGS
   --json                    Data output as exactly one line of JSON (jq-safe)
   --quiet, -q               Silence stderr logs
-  --no-x-enrich             Keep X to the RSS surface: no per-post embed read
+  --no-x-enrich             Keep X to the RSS surface: no per-post FxTwitter read
                             (no playable video, no likes); env FEEDMESH_X_ENRICH=0
   --timeout <duration>      Per-upstream-request timeout; overrides all providers
                             (default 9s weibo, 15s V2EX/SMZDM/Reddit/Pinterest/Polymarket, 20s sspai/X/YouTube; X capped at 25s)

@@ -31,14 +31,14 @@ const (
 )
 
 // Pool returns the current candidate list for diagnostics: the directory pool
-// when it is reachable, the operator fallbacks otherwise. The error is
+// with fallback hosts appended, or just fallbacks on a cold outage. The error is
 // informational; a fallback list is still returned with it.
 func (c *Client) Pool(ctx context.Context) ([]string, error) {
 	poolCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	pool, err := c.fetchPool(poolCtx)
 	if err == nil && len(pool) > 0 {
-		return pool, nil
+		return c.withFallbacks(pool), nil
 	}
 	if err != nil {
 		return c.fallbackWithPool(), err
